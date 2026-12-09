@@ -40,10 +40,10 @@ npm run test:all      # All tests
 
 ### Backend (from `backend/` directory)
 ```bash
-pytest                           # Run all tests
-pytest tests/test_main.py        # Single test file
-pytest -k "test_name"            # Single test by name
-PM_BASE_URL=http://localhost:8000 pytest tests/test_integration.py  # Integration tests against running server
+uv run pytest                           # Run all tests
+uv run pytest tests/test_main.py        # Single test file
+uv run pytest -k "test_name"            # Single test by name
+PM_BASE_URL=http://localhost:8000 uv run pytest tests/test_integration.py  # Integration tests against running server
 ```
 
 ## Architecture
@@ -55,10 +55,10 @@ PM_BASE_URL=http://localhost:8000 pytest tests/test_integration.py  # Integratio
 - `lib/api.ts` - API client functions
 - `lib/kanban.ts` - Data types (Card, Column, BoardData) and utilities
 
-**Backend (`backend/app/main.py`):**
+**Backend (`backend/app/main.py`):** being rebuilt, see `backend/AGENTS.md` for what exists. Target design:
 - Single file containing all routes, database setup, and AI integration
 - SQLite tables: users, boards, columns, cards
-- Key routes: `/api/board` (GET), `/api/columns/{id}` (CRUD), `/api/cards/{id}` (CRUD), `/api/chat` (AI)
+- Key routes: `/api/board` (GET), `/api/columns/{id}` (rename only), `/api/cards` (create, update, delete), `/api/chat` (AI)
 - Frontend static files served from `/` in production
 
 **ID Prefixing:** Frontend prefixes IDs with `col-` and `card-` for drag-and-drop stability, strips them for API calls.

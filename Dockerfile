@@ -1,41 +1,35 @@
-FROM node:20-slim AS frontend-build
+FROM node:24-slim AS frontend-build
 
 WORKDIR /app/frontend
 
-COPY frontend/package.json frontend/package-lock.json /app/frontend/
+COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 
-COPY frontend /app/frontend
+COPY frontend ./
 RUN npm run build
 
-FROM python:3.12-slim
+FROM python:3.14-slim
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PM_STATIC_DIR=/app/frontend/out
+COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /bin/uv
+
+ENV PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    PATH=/app/backend/.venv/bin:$PATH
 
 WORKDIR /app/backend
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/*
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN uv sync --locked --no-dev
 
-RUN pip install --no-cache-dir uv
+COPY backend/app ./app
+COPY --from=frontend-build /app/frontend/out ./static
 
-COPY backend/requirements.txt /app/backend/requirements.txt
-RUN uv pip install --system -r /app/backend/requirements.txt
-
-COPY backend /app/backend
-COPY --from=frontend-build /app/frontend/out /app/frontend/out
-
-RUN useradd -m -u 1000 appuser && \
-    mkdir -p /app/backend/data && \
-    chown -R appuser:appuser /app
-
+RUN useradd -m -u 1000 appuser
 USER appuser
 
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-  CMD curl -f http://localhost:8000/health || exit 1
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

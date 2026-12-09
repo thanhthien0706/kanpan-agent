@@ -1,45 +1,25 @@
-from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.database import init_db
-from app.routes import api_router, static_router
-from app.routes.static import get_static_dir
+# The Docker image copies the frontend static export here.
+STATIC_DIR = Path(__file__).parent.parent / "static"
 
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    init_db()
-    yield
-
-
-app = FastAPI(lifespan=lifespan)
-
-
-def _mount_static_assets(static_dir) -> None:
-    next_assets = static_dir / "_next"
-    if next_assets.exists():
-        app.mount("/_next", StaticFiles(directory=next_assets), name="next-assets")
-    static_assets = static_dir / "static"
-    if static_assets.exists():
-        app.mount("/static", StaticFiles(directory=static_assets), name="static-assets")
-
-
-STATIC_DIR = get_static_dir()
-if STATIC_DIR:
-    _mount_static_assets(STATIC_DIR)
+app = FastAPI(title="Project Management MVP")
 
 
 @app.get("/health")
-def health_check() -> dict:
+def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
 @app.get("/api/hello")
-def hello() -> dict:
-    return {"message": "Hello from FastAPI"}
+def hello() -> dict[str, str]:
+    return {"message": "hello"}
 
 
-app.include_router(api_router)
-app.include_router(static_router)
+# Mounted last so the routes above take priority.
+# It is absent outside Docker, where only the API is served.
+if STATIC_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")

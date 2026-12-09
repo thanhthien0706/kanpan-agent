@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useState,
+  useSyncExternalStore,
   type FormEvent,
   type SetStateAction,
 } from "react";
@@ -23,16 +24,40 @@ import { findCardLocation, fromCardId, fromColumnId, type BoardData } from "@/li
 
 const CREDENTIALS = { username: "user", password: "password" };
 
+// The signed-in flag lives in localStorage so it survives page reloads.
+const AUTH_KEY = "pm-signed-in";
+const authListeners = new Set<() => void>();
+
+const subscribeToAuth = (listener: () => void) => {
+  authListeners.add(listener);
+  return () => {
+    authListeners.delete(listener);
+  };
+};
+
+const readSignedIn = () => localStorage.getItem(AUTH_KEY) !== null;
+
+const setSignedIn = (signedIn: boolean) => {
+  if (signedIn) {
+    localStorage.setItem(AUTH_KEY, "true");
+  } else {
+    localStorage.removeItem(AUTH_KEY);
+  }
+  authListeners.forEach((listener) => listener());
+};
+
 export default function Home() {
   const [board, setBoard] = useState<BoardData | null>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [username, setUsername] = useState<string>(CREDENTIALS.username);
+  // The static export is prerendered signed out, hence the server value.
+  const isAuthenticated = useSyncExternalStore(subscribeToAuth, readSignedIn, () => false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [boardError, setBoardError] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatError, setChatError] = useState<string | null>(null);
   const [isChatSending, setIsChatSending] = useState(false);
+
+  const { username } = CREDENTIALS;
 
   const refreshBoard = useCallback(async () => {
     setIsLoading(true);
@@ -67,8 +92,7 @@ export default function Home() {
     const password = String(formData.get("password") || "").trim();
 
     if (username === CREDENTIALS.username && password === CREDENTIALS.password) {
-      setUsername(username);
-      setIsAuthenticated(true);
+      setSignedIn(true);
       setError(null);
       event.currentTarget.reset();
       return;
@@ -78,7 +102,7 @@ export default function Home() {
   };
 
   const handleLogout = () => {
-    setIsAuthenticated(false);
+    setSignedIn(false);
     setBoard(null);
     setBoardError(null);
     setChatMessages([]);

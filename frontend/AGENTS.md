@@ -1,54 +1,52 @@
 # Frontend overview
 
 ## Stack
-- Next.js 16 App Router
-- React 19
-- TypeScript
+- Next.js 16 App Router, static export (`output: "export"`, `trailingSlash: true`)
+- React 19, TypeScript
 - Tailwind CSS v4 (via @tailwindcss/postcss)
 - Drag-and-drop via @dnd-kit
-- Unit testing with Vitest and Testing Library
-- E2E testing with Playwright
+- Vitest + Testing Library for unit tests, Playwright for E2E
 
-## Entry points
-- App shell: src/app/layout.tsx
-- Home route: src/app/page.tsx (renders the Kanban board)
-- Global styles: src/app/globals.css
+## Current state
+The frontend is already written for a backend API: login, API-driven board and AI chat sidebar. The backend serves the static export at /, but the board and chat APIs are not rebuilt yet, so after sign-in the app stays on the loading screen.
 
-## UI components
-- KanbanBoard: src/components/KanbanBoard.tsx
-  - Owns board state (initialData from lib/kanban)
-  - Handles drag-and-drop, column rename, add/delete cards
-  - Uses DndContext + DragOverlay
-- KanbanColumn: src/components/KanbanColumn.tsx
-  - Droppable column surface
-  - Renders column header, cards list, and NewCardForm
-- KanbanCard: src/components/KanbanCard.tsx
-  - Sortable card
-  - Displays title/details and a remove button
-- KanbanCardPreview: src/components/KanbanCardPreview.tsx
-  - Visual preview used in drag overlay
-- NewCardForm: src/components/NewCardForm.tsx
-  - Inline form to add cards (title required, details optional)
+## Files (src/)
+- app/layout.tsx: app shell and fonts (next/font/google, needs network at build time)
+- app/page.tsx: login screen (signed-in flag in localStorage), loading screen, and owner of board and chat state; calls the API
+- app/globals.css: CSS variables for the color scheme
+- components/KanbanBoard.tsx: board layout, drag-and-drop, rename/add/delete callbacks, optional sidebar. Board state is passed in as props
+- components/KanbanColumn.tsx: droppable column with editable title
+- components/KanbanCard.tsx: sortable card with a Remove button
+- components/KanbanCardPreview.tsx: drag overlay preview
+- components/NewCardForm.tsx: add-card form (title required)
+- components/ChatSidebar.tsx: message list and input; Enter sends, Shift+Enter adds a line
+- lib/api.ts: API client (30s timeout)
+- lib/kanban.ts: types, id prefix helpers, moveCard, findCardLocation, demo data (used by tests only)
 
-## Data model and utilities
-- Kanban data types and helpers: src/lib/kanban.ts
-  - Types: Card, Column, BoardData
-  - initialData: demo board content
-  - moveCard: reorders/moves cards across columns
-  - createId: generates random IDs for cards
+## API contract expected by lib/api.ts
+Every request sends `X-User: <username>`. `NEXT_PUBLIC_API_BASE` overrides the same-origin base URL.
+
+| Method and path | Body | Response |
+| --- | --- | --- |
+| GET /api/board | | `{board: {id, title}, columns: [{id, title, position, cardIds}], cards: {[id]: {id, title, details}}}` |
+| PATCH /api/columns/{id} | `{title?, position?}` | any JSON, or 204 |
+| POST /api/cards | `{column_id, title, details, position?}` | `{id}` |
+| PATCH /api/cards/{id} | `{title?, details?, column_id?, position?}` | any JSON, or 204 |
+| DELETE /api/cards/{id} | | 204 or any JSON |
+| POST /api/chat | `{message, history: [{role, content}], apply_updates}` | `{response, actions: [{type, ...}], board?, model?}` |
+
+Ids in responses are strings. The client adds `col-` and `card-` prefixes and strips them before calls. Action types: create_card, update_card, move_card, delete_card. `board` has the GET /api/board shape.
+
+## Known gaps
+- No UI for editing a card (required by the root AGENTS.md)
+- Column rename sends one PATCH per keystroke
+- Every board refresh replaces the board with the loading screen
+- If the first board load fails, the loading screen stays forever with no error or logout
+- onMoveCard is called inside a state updater, so it can fire twice in development
 
 ## Tests
-- Unit tests
-  - src/components/KanbanBoard.test.tsx
-  - src/lib/kanban.test.ts
-- Test setup: src/test/setup.ts
-- E2E tests: tests/kanban.spec.ts
+- Unit: app/page.test.tsx, components/{KanbanBoard,ChatSidebar,KanbanCardPreview}.test.tsx, lib/kanban.test.ts (15 tests, passing)
+- E2E: tests/auth.spec.ts (passing; mocks /api/board) and tests/kanban.spec.ts (needs the board API). Both run against http://127.0.0.1:8000 and starts it with the scripts/ start script
 
-## Build and scripts
-- Scripts: package.json
-  - dev, build, start, lint
-  - test:unit, test:e2e, test:all
-
-## Notes
-- The current frontend is a standalone demo that uses in-memory state only.
-- Styling uses CSS variables defined in globals.css to match the shared color scheme.
+## Scripts
+dev, build, start, lint, test, test:unit, test:unit:watch, test:e2e, test:all

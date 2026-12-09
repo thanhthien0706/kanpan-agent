@@ -14,6 +14,9 @@ The backend will be available at http://localhost:8000
 - Linux: scripts/stop-linux.sh
 - Windows: scripts/stop-windows.ps1
 
-## Integration tests
+## Backend tests
 
-Set PM_BASE_URL to the running backend URL (for example http://localhost:8000) before running integration tests.
+From backend/:
+
+    uv run pytest
+    PM_BASE_URL=http://127.0.0.1:8000 uv run pytest   # includes integration tests

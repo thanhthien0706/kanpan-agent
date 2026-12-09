@@ -1,46 +1,26 @@
 # Backend overview
 
 ## Stack
-- FastAPI
-- Uvicorn
-- SQLite
-- Pytest for unit and integration tests
 
-## Package Structure
-```
-app/
-├── __init__.py
-├── main.py          # FastAPI app, lifespan, route registration
-├── config.py        # Environment config, constants, seed data
-├── models.py        # Pydantic request/response models
-├── database.py      # DB connection, init, queries
-├── ai.py            # OpenRouter integration, action application
-├── dependencies.py  # FastAPI dependencies (get_db, get_username)
-└── routes/
-    ├── __init__.py  # Router aggregation
-    ├── board.py     # Board, column, card CRUD endpoints
-    ├── chat.py      # Chat endpoint with AI
-    └── static.py    # Static file serving
-```
+- Python 3.14, FastAPI, Uvicorn
+- uv for dependencies (pyproject.toml, uv.lock)
+- Pytest with httpx2
 
-## Entry point
-- app/main.py exposes the FastAPI application instance as `app`.
+## Files
+
+- app/main.py: FastAPI app and routes
+- static/: frontend static export, created only in the Docker image; without it only the API is served
+- tests/test_main.py: unit tests
+- tests/test_integration.py: tests against a running server; skipped unless PM_BASE_URL is set
 
 ## Routes
-- GET /health: JSON status
-- GET /api/hello: JSON example endpoint
-- GET /api/board: Fetch user's board
-- POST/PATCH/DELETE /api/columns/{id}: Column CRUD
-- POST/PATCH/DELETE /api/cards/{id}: Card CRUD
-- POST /api/chat: AI chat with structured output
-- GET /: Serves frontend or fallback HTML
 
-## Tests
-- Unit tests: tests/test_main.py, test_board_api.py, test_chat_api.py, test_ai_actions.py
-- Integration tests (live target): tests/test_integration.py
-	- Uses PM_BASE_URL to target a running backend
+- GET /health: `{"status": "ok"}`
+- GET /api/hello: `{"message": "hello"}`
+- GET /: the frontend
 
-## Container
-- Dockerfile at repo root builds a Python 3.12 image and installs dependencies with uv.
-- Runs as non-root user `appuser`
-- Includes HEALTHCHECK directive
+## Commands (from backend/)
+
+- uv run pytest
+- uv run pytest --cov=app
+- PM_BASE_URL=http://127.0.0.1:8000 uv run pytest

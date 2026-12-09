@@ -25,7 +25,59 @@ const mockBoardWithCard = {
     },
 };
 
+const signIn = async (password = "password") => {
+    await userEvent.type(screen.getByPlaceholderText("user"), "user");
+    await userEvent.type(screen.getByPlaceholderText("password"), password);
+    await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
+};
+
+const mockBoardFetch = () =>
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => mockBoard,
+        text: async () => "",
+    } as Response);
+
 describe("Home page", () => {
+    afterEach(() => {
+        localStorage.clear();
+        vi.restoreAllMocks();
+    });
+
+    it("rejects wrong credentials", async () => {
+        render(<Home />);
+        await signIn("wrong");
+
+        expect(screen.getByText("Incorrect username or password.")).toBeInTheDocument();
+        expect(screen.queryByText("Kanban Studio")).not.toBeInTheDocument();
+    });
+
+    it("stays signed in after a reload", async () => {
+        mockBoardFetch();
+        const { unmount } = render(<Home />);
+        await signIn();
+        await screen.findByText("Kanban Studio");
+
+        unmount();
+        render(<Home />);
+
+        expect(await screen.findByText("Kanban Studio")).toBeInTheDocument();
+    });
+
+    it("stays signed out after logout and reload", async () => {
+        mockBoardFetch();
+        const { unmount } = render(<Home />);
+        await signIn();
+        await userEvent.click(await screen.findByRole("button", { name: /log out/i }));
+        expect(screen.getByText("Welcome back")).toBeInTheDocument();
+
+        unmount();
+        render(<Home />);
+
+        expect(screen.getByText("Welcome back")).toBeInTheDocument();
+    });
+
     it("shows the login screen by default", () => {
         render(<Home />);
         expect(screen.getByText("Welcome back")).toBeInTheDocument();

@@ -1,41 +1,31 @@
 import os
+import re
 
-import httpx
+import httpx2
 import pytest
 
-BASE_URL = os.getenv("PM_BASE_URL", "")
+BASE_URL = os.environ.get("PM_BASE_URL")
+
+pytestmark = pytest.mark.skipif(not BASE_URL, reason="PM_BASE_URL is not set")
 
 
-def _can_run() -> bool:
-    return bool(BASE_URL)
-
-
-def _can_run_openrouter() -> bool:
-    return bool(BASE_URL) and bool(os.getenv("OPENROUTER_API_KEY"))
-
-
-@pytest.mark.skipif(not _can_run(), reason="PM_BASE_URL not set")
-def test_live_health() -> None:
-    response = httpx.get(f"{BASE_URL}/health", timeout=5)
+def test_root_serves_frontend():
+    response = httpx2.get(f"{BASE_URL}/")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert "text/html" in response.headers["content-type"]
+    assert "Welcome back" in response.text
 
 
-@pytest.mark.skipif(not _can_run(), reason="PM_BASE_URL not set")
-def test_live_root() -> None:
-    response = httpx.get(f"{BASE_URL}/", timeout=5)
+def test_frontend_assets_load():
+    html = httpx2.get(f"{BASE_URL}/").text
+    assets = set(re.findall(r'(?:src|href)="(/_next/[^"]+)"', html))
+    assert any(".js" in asset for asset in assets)
+    assert any(".css" in asset for asset in assets)
+    for asset in assets:
+        assert httpx2.get(f"{BASE_URL}{asset}").status_code == 200, asset
+
+
+def test_hello_returns_json():
+    response = httpx2.get(f"{BASE_URL}/api/hello")
     assert response.status_code == 200
-    assert "Project Management" in response.text
-
-
-@pytest.mark.skipif(not _can_run_openrouter(), reason="PM_BASE_URL or OPENROUTER_API_KEY not set")
-def test_live_chat_openrouter() -> None:
-    response = httpx.post(
-        f"{BASE_URL}/api/chat",
-        json={"message": "What is 2+2? Reply with only the number."},
-        timeout=30,
-    )
-    assert response.status_code == 200
-    payload = response.json()
-    assert "response" in payload
-    assert "4" in payload["response"]
+    assert response.json() == {"message": "hello"}
