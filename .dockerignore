@@ -11,3 +11,4 @@ backend/.venv
 backend/.coverage
 .env
 frontend/out
+backend/data

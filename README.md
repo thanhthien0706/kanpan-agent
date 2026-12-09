@@ -6,7 +6,9 @@
 - Linux: scripts/start-linux.sh
 - Windows: scripts/start-windows.ps1
 
-The backend will be available at http://localhost:8000
+The app will be available at http://localhost:8000 (sign in with user / password).
+
+The AI chat needs `OPENROUTER_API_KEY=...` in a `.env` file in the project root; the start script passes it to the container. Board data is kept in the `pm-data` Docker volume, so it survives stopping the container (`docker volume rm pm-data` deletes it).
 
 ## Stop container
 

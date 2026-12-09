@@ -8,7 +8,7 @@ if (docker ps -aq --filter "name=^pm-app$") { docker rm -f pm-app | Out-Null }
 
 $envArgs = @()
 if (Test-Path .env) { $envArgs = @("--env-file", ".env") }
-docker run -d --name pm-app @envArgs -p 127.0.0.1:8000:8000 pm-app | Out-Null
+docker run -d --name pm-app @envArgs -v pm-data:/app/backend/data -p 127.0.0.1:8000:8000 pm-app | Out-Null
 if ($LASTEXITCODE -ne 0) { exit 1 }
 
 foreach ($attempt in 1..30) {

@@ -50,7 +50,6 @@ export default function Home() {
   const [board, setBoard] = useState<BoardData | null>(null);
   // The static export is prerendered signed out, hence the server value.
   const isAuthenticated = useSyncExternalStore(subscribeToAuth, readSignedIn, () => false);
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [boardError, setBoardError] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -59,19 +58,23 @@ export default function Home() {
 
   const { username } = CREDENTIALS;
 
+  // Refreshing keeps the current board on screen; only the first load shows the loading screen.
   const refreshBoard = useCallback(async () => {
-    setIsLoading(true);
-    setBoardError(null);
     try {
-      const payload = await fetchBoard(username);
-      setBoard(toBoardData(payload));
+      setBoard(toBoardData(await fetchBoard(username)));
+      return true;
     } catch (err) {
       if (process.env.NODE_ENV === "development") console.error(err);
-      setBoardError("Unable to load the board from the server.");
-    } finally {
-      setIsLoading(false);
+      return false;
     }
   }, [username]);
+
+  const loadBoard = useCallback(async () => {
+    setBoardError(null);
+    if (!(await refreshBoard())) {
+      setBoardError("Unable to load the board from the server.");
+    }
+  }, [refreshBoard]);
 
   const handleBoardChange = useCallback(
     (updater: SetStateAction<BoardData>) => {
@@ -111,64 +114,53 @@ export default function Home() {
 
   useEffect(() => {
     if (isAuthenticated) {
-      refreshBoard();
+      loadBoard();
     }
-  }, [isAuthenticated, refreshBoard]);
+  }, [isAuthenticated, loadBoard]);
 
-  const handleRenameColumn = async (columnId: string, title: string) => {
-    const columnIdNumber = Number(fromColumnId(columnId));
-    if (Number.isNaN(columnIdNumber)) {
-      setBoardError("Unable to save column changes.");
-      return;
-    }
+  // Saves a change; on failure shows the error and reloads the server's version of the board.
+  const save = async (request: () => Promise<unknown>, errorMessage: string) => {
+    setBoardError(null);
     try {
-      await updateColumn(columnIdNumber, { title }, username);
+      await request();
     } catch (err) {
       if (process.env.NODE_ENV === "development") console.error(err);
-      setBoardError("Unable to save column changes.");
-      refreshBoard();
+      setBoardError(errorMessage);
     }
+    // Always reload: it gives new cards their server ids and undoes a failed change.
+    await refreshBoard();
   };
 
-  const handleAddCard = async (columnId: string, title: string, details: string) => {
-    const columnIdNumber = Number(fromColumnId(columnId));
-    if (Number.isNaN(columnIdNumber)) {
-      setBoardError("Unable to add the card.");
-      return;
-    }
-    try {
-      await createCard(
-        {
-          column_id: columnIdNumber,
-          title,
-          details: details || "No details yet.",
-        },
-        username
-      );
-      refreshBoard();
-    } catch (err) {
-      if (process.env.NODE_ENV === "development") console.error(err);
-      setBoardError("Unable to add the card.");
-      refreshBoard();
-    }
-  };
+  const handleRenameColumn = (columnId: string, title: string) =>
+    save(
+      () => updateColumn(Number(fromColumnId(columnId)), { title }, username),
+      "Unable to save column changes."
+    );
 
-  const handleDeleteCard = async (columnId: string, cardId: string) => {
-    const cardIdNumber = Number(fromCardId(cardId));
-    if (Number.isNaN(cardIdNumber)) {
-      return;
-    }
-    try {
-      await deleteCard(cardIdNumber, username);
-      refreshBoard();
-    } catch (err) {
-      if (process.env.NODE_ENV === "development") console.error(err);
-      setBoardError("Unable to remove the card.");
-      refreshBoard();
-    }
-  };
+  const handleAddCard = (columnId: string, title: string, details: string) =>
+    save(
+      () =>
+        createCard(
+          {
+            column_id: Number(fromColumnId(columnId)),
+            title,
+            details: details || "No details yet.",
+          },
+          username
+        ),
+      "Unable to add the card."
+    );
 
-  const handleMoveCard = async (
+  const handleEditCard = (cardId: string, title: string, details: string) =>
+    save(
+      () => updateCard(Number(fromCardId(cardId)), { title, details }, username),
+      "Unable to save the card."
+    );
+
+  const handleDeleteCard = (_columnId: string, cardId: string) =>
+    save(() => deleteCard(Number(fromCardId(cardId)), username), "Unable to remove the card.");
+
+  const handleMoveCard = (
     activeId: string,
     _overId: string,
     nextColumns: BoardData["columns"]
@@ -177,26 +169,15 @@ export default function Home() {
     if (!location) {
       return;
     }
-    const cardIdNumber = Number(fromCardId(activeId));
-    const columnIdNumber = Number(fromColumnId(location.columnId));
-    if (Number.isNaN(cardIdNumber) || Number.isNaN(columnIdNumber)) {
-      return;
-    }
-    try {
-      await updateCard(
-        cardIdNumber,
-        {
-          column_id: columnIdNumber,
-          position: location.index,
-        },
-        username
-      );
-      refreshBoard();
-    } catch (err) {
-      if (process.env.NODE_ENV === "development") console.error(err);
-      setBoardError("Unable to move the card.");
-      refreshBoard();
-    }
+    return save(
+      () =>
+        updateCard(
+          Number(fromCardId(activeId)),
+          { column_id: Number(fromColumnId(location.columnId)), position: location.index },
+          username
+        ),
+      "Unable to move the card."
+    );
   };
 
   const welcomeCopy =
@@ -228,11 +209,8 @@ export default function Home() {
       }
     } catch (err) {
       if (process.env.NODE_ENV === "development") console.error(err);
-      setChatError("Unable to reach the assistant right now.");
-      setChatMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: "Something went wrong. Please try again." },
-      ]);
+      // The error line explains it; a fake assistant message would be sent back to the model as history.
+      setChatError("The assistant could not answer. Please try again.");
     } finally {
       setIsChatSending(false);
     }
@@ -311,18 +289,47 @@ export default function Home() {
     );
   }
 
-  if (isLoading || !board) {
+  if (!board) {
     return (
       <div className="relative min-h-screen overflow-hidden">
         <div className="pointer-events-none absolute left-0 top-0 h-[420px] w-[420px] -translate-x-1/3 -translate-y-1/3 rounded-full bg-[radial-gradient(circle,_rgba(32,157,215,0.25)_0%,_rgba(32,157,215,0.05)_55%,_transparent_70%)]" />
         <main className="relative mx-auto flex min-h-screen max-w-xl items-center px-6 py-16">
           <section className="w-full rounded-[32px] border border-[var(--stroke)] bg-white/90 p-8 text-center shadow-[var(--shadow)] backdrop-blur">
-            <h1 className="font-display text-2xl font-semibold text-[var(--navy-dark)]">
-              Loading your board
-            </h1>
-            <p className="mt-3 text-sm text-[var(--gray-text)]">
-              Fetching the latest updates from the server.
-            </p>
+            {boardError ? (
+              <>
+                <h1 className="font-display text-2xl font-semibold text-[var(--navy-dark)]">
+                  Something went wrong
+                </h1>
+                <p className="mt-3 text-sm font-semibold text-[var(--secondary-purple)]">
+                  {boardError}
+                </p>
+                <div className="mt-6 flex justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={loadBoard}
+                    className="rounded-full bg-[var(--secondary-purple)] px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-white transition hover:brightness-110"
+                  >
+                    Try again
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="rounded-full border border-[var(--stroke)] px-4 py-2 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--navy-dark)] transition hover:border-[var(--primary-blue)]"
+                  >
+                    Log out
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h1 className="font-display text-2xl font-semibold text-[var(--navy-dark)]">
+                  Loading your board
+                </h1>
+                <p className="mt-3 text-sm text-[var(--gray-text)]">
+                  Fetching the latest updates from the server.
+                </p>
+              </>
+            )}
           </section>
         </main>
       </div>
@@ -345,6 +352,7 @@ export default function Home() {
         onRenameColumn={handleRenameColumn}
         onAddCard={handleAddCard}
         onDeleteCard={handleDeleteCard}
+        onEditCard={handleEditCard}
         onMoveCard={handleMoveCard}
         sidebar={(
           <ChatSidebar

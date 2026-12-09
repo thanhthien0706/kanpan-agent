@@ -22,10 +22,13 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --locked --no-dev
 
 COPY backend/app ./app
+COPY docs/kanban-schema.json /app/docs/kanban-schema.json
 COPY --from=frontend-build /app/frontend/out ./static
 
-RUN useradd -m -u 1000 appuser
+# The data directory is owned by appuser so a new named volume mounted here is writable.
+RUN useradd -m -u 1000 appuser && mkdir data && chown appuser data
 USER appuser
+VOLUME /app/backend/data
 
 EXPOSE 8000
 

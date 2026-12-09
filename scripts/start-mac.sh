@@ -10,7 +10,7 @@ if [ -f .env ]; then
   env_args=(--env-file .env)
 fi
 # The ${...+...} form keeps an empty array safe under `set -u` in bash 3.2 (macOS).
-docker run -d --name pm-app ${env_args[@]+"${env_args[@]}"} -p 127.0.0.1:8000:8000 pm-app >/dev/null
+docker run -d --name pm-app ${env_args[@]+"${env_args[@]}"} -v pm-data:/app/backend/data -p 127.0.0.1:8000:8000 pm-app >/dev/null
 
 for _ in $(seq 1 30); do
   if curl -sf http://127.0.0.1:8000/health >/dev/null; then

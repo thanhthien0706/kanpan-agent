@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "tables": {
+    "users": {
+      "columns": {
+        "id": "INTEGER PRIMARY KEY",
+        "username": "TEXT NOT NULL UNIQUE"
+      }
+    },
+    "boards": {
+      "columns": {
+        "id": "INTEGER PRIMARY KEY",
+        "user_id": "INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE",
+        "title": "TEXT NOT NULL"
+      }
+    },
+    "columns": {
+      "columns": {
+        "id": "INTEGER PRIMARY KEY",
+        "board_id": "INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE",
+        "title": "TEXT NOT NULL",
+        "position": "INTEGER NOT NULL"
+      },
+      "constraints": ["UNIQUE (board_id, position)"]
+    },
+    "cards": {
+      "columns": {
+        "id": "INTEGER PRIMARY KEY AUTOINCREMENT",
+        "column_id": "INTEGER NOT NULL REFERENCES columns(id) ON DELETE CASCADE",
+        "title": "TEXT NOT NULL",
+        "details": "TEXT NOT NULL DEFAULT ''",
+        "position": "INTEGER NOT NULL"
+      }
+    }
+  },
+  "indexes": {
+    "cards_by_column": "cards (column_id, position)"
+  },
+  "seed": {
+    "board_title": "My Board",
+    "column_titles": ["Backlog", "Discovery", "In Progress", "Review", "Done"]
+  }
+}

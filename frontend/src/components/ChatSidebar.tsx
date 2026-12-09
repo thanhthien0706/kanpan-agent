@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ChatMessage } from "@/lib/api";
 
 const initialFormState = { message: "" };
@@ -19,6 +19,12 @@ export const ChatSidebar = ({
   error,
 }: ChatSidebarProps) => {
   const [formState, setFormState] = useState(initialFormState);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  // Keep the newest message in view.
+  useEffect(() => {
+    endRef.current?.scrollIntoView?.({ block: "end" });
+  }, [messages, isSending]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -41,15 +47,14 @@ export const ChatSidebar = ({
             Chat
           </h2>
         </div>
-        <div className="rounded-full border border-[var(--stroke)] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--primary-blue)]">
-          Live
-        </div>
       </div>
 
-      <div className="mt-5 flex flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-[var(--stroke)] bg-[var(--surface)] p-4">
+      <div
+        data-testid="chat-messages"
+        className="mt-5 flex min-h-[240px] flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-[var(--stroke)] bg-[var(--surface)] p-4">
         {messages.length === 0 ? (
           <p className="text-sm leading-6 text-[var(--gray-text)]">
-            Ask the assistant to create, move, or update cards.
+            Ask the assistant about your board, or to create, move, update or delete cards.
           </p>
         ) : (
           messages.map((message, index) => (
@@ -61,15 +66,30 @@ export const ChatSidebar = ({
                   : "self-start rounded-2xl border border-[var(--stroke)] bg-white px-4 py-3 text-sm text-[var(--navy-dark)]"
               }
             >
-              <p className="text-[10px] font-semibold uppercase tracking-[0.25em] text-white/70">
+              <p
+                className={
+                  message.role === "user"
+                    ? "text-[10px] font-semibold uppercase tracking-[0.25em] text-white/70"
+                    : "text-[10px] font-semibold uppercase tracking-[0.25em] text-[var(--gray-text)]"
+                }
+              >
                 {message.role === "user" ? "You" : "Assistant"}
               </p>
-              <p className={message.role === "user" ? "mt-2 text-white" : "mt-2 text-[var(--navy-dark)]"}>
+              <p className={message.role === "user" ? "mt-2 whitespace-pre-wrap text-white" : "mt-2 whitespace-pre-wrap text-[var(--navy-dark)]"}>
                 {message.content}
               </p>
             </div>
           ))
         )}
+        {isSending ? (
+          <div
+            role="status"
+            className="self-start rounded-2xl border border-[var(--stroke)] bg-white px-4 py-3 text-sm text-[var(--gray-text)]"
+          >
+            Assistant is thinking...
+          </div>
+        ) : null}
+        <div ref={endRef} />
       </div>
 
       {error ? (
